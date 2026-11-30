@@ -139,6 +139,48 @@ If you are using a `self-hosted` Windows runner, `GNU tar` and `zstd` are requir
 
 * `SEGMENT_DOWNLOAD_TIMEOUT_MINS` - Segment download timeout (in minutes, default `10`) to abort download of the segment if not completed in the defined number of minutes. [Read more](https://github.com/actions/cache/blob/main/tips-and-workarounds.md#cache-segment-restore-timeout)
 
+### Cache producers and consumers
+
+The combined action already supports checking for a cache without downloading it, then saving new content after the job succeeds. `lookup-only` changes the restore phase; it does not disable the post-job saver.
+
+```yaml
+- uses: runs-on/cache@v5
+  id: npm-cache
+  with:
+    path: node_modules
+    key: npm-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+    lookup-only: true
+- if: steps.npm-cache.outputs.cache-hit != 'true'
+  run: npm ci
+```
+
+This producer does not need the existing files when the cache is present. It installs only on a miss and publishes the installed files in its success-only post step. Use this in a dedicated producer job; a job that needs the files must restore them.
+
+Consumers use `runs-on/cache/restore@v5` with the same `path` and key. That action has no post-job saver. Set `fail-on-cache-miss: true` when the producer's output is required. A pure probe uses `/restore` with `lookup-only: true`.
+
+### Optional S3 policies
+
+Dependency caches can tolerate a miss and rebuild their contents. Generated build outputs have a different role: consumers must receive the output from a specific producer. These optional controls support that use case without changing the default cache behavior. All four inputs default to `false`.
+
+| Input | Available actions | Reason and behavior when enabled |
+| --- | --- | --- |
+| `immutable` | cache, save | A build key must keep identifying the same published bytes. Use `If-None-Match: *` on the final single-part or multipart write so another writer cannot replace them. |
+| `fail-on-save-error` | cache, save | A producer must report a failed publication before dependent jobs start. Fail the action on a propagated save error instead of only warning. |
+| `exact-match-only` | cache, restore | A consumer requesting `build-123-1` must not receive `build-123-10`. Match each requested key exactly instead of accepting a key that extends it. Combine with `fail-on-cache-miss` for required outputs. |
+| `force-gzip` | cache, save, restore | Producers and consumers may have different compression tools. Use gzip on both sides so archive format and cache version agree, even if only one runner has zstd. This is a portability option; automatic compression selection remains the default. |
+
+These controls apply to S3, except that `fail-on-save-error` also handles save errors propagated by the GitHub cache backend. S3-compatible services must support conditional writes to use `immutable`.
+
+For a required publication, use the standalone `save` action with `immutable: true` and `fail-on-save-error: true`. `immutable` alone prevents replacement but retains warning-only save failures. The combined action still skips saving after an exact cache hit. Failed conditional multipart completion also aborts the unpublished upload parts.
+
+Use a distinct key for each producer run and attempt. Pass the producing job's key to consumers, including on a consumer-only retry. Use identical `path` and compression settings on both sides. Enabling `force-gzip` changes the cache version, so it does not match existing zstd entries.
+
+With `exact-match-only: true`, each entry in `restore-keys` is also a complete key. Omit those entries if only the primary key is acceptable. This differs from preferring an exact key while retaining prefix fallback.
+
+`force-gzip` controls compression; `enableCrossOsArchive` controls the OS component of the cache version. A transfer between operating systems needs both a common archive format and correct cross-OS version handling. The separate [cross-OS S3 restore fix](https://github.com/runs-on/cache/pull/59) addresses forwarding that existing flag on restore.
+
+These options do not provide an artifact service, retention policy, or content manifest. Callers remain responsible for packaging, producer identity, and bucket lifecycle rules.
+
 ### Outputs
 
 * `cache-hit` - A string value to indicate an exact match was found for the key.

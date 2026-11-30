@@ -2,7 +2,7 @@ import * as cache from "@actions/cache";
 import * as core from "@actions/core";
 
 import { Events, Inputs, RefKey } from "../src/constants";
-import { saveOnlyRun } from "../src/saveImpl";
+import { saveOnlyRun, saveRun } from "../src/saveImpl";
 import * as actionUtils from "../src/utils/actionUtils";
 import * as testUtils from "../src/utils/testUtils";
 
@@ -137,3 +137,29 @@ test("save failing logs the warning message", async () => {
     expect(warningMock).toHaveBeenCalledTimes(1);
     expect(warningMock).toHaveBeenCalledWith("Cache save failed.");
 });
+
+test.each([saveOnlyRun, saveRun])(
+    "%p early exit preserves an opt-in publication failure",
+    async run => {
+        const oldCode = process.exitCode;
+        const exit = jest
+            .spyOn(process, "exit")
+            .mockImplementation(() => undefined as never);
+        jest.spyOn(core, "setFailed").mockImplementation(() => {
+            process.exitCode = 1;
+        });
+        testUtils.setInput("fail-on-save-error", "true");
+        testUtils.setInput(Inputs.Key, "key");
+        testUtils.setInput(Inputs.Path, "payload");
+        jest.spyOn(cache, "saveCache").mockRejectedValueOnce(
+            new Error("upload failed")
+        );
+        try {
+            await run(true);
+            expect(exit).toHaveBeenCalledWith(1);
+        } finally {
+            process.exitCode = oldCode;
+            exit.mockRestore();
+        }
+    }
+);

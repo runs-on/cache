@@ -42,4 +42,8 @@ export function clearInputs(): void {
     delete process.env[getInputName(Inputs.EnableCrossOsArchive)];
     delete process.env[getInputName(Inputs.FailOnCacheMiss)];
     delete process.env[getInputName(Inputs.LookupOnly)];
+    delete process.env[getInputName(Inputs.Immutable)];
+    delete process.env[getInputName(Inputs.FailOnSaveError)];
+    delete process.env[getInputName(Inputs.ExactMatchOnly)];
+    delete process.env[getInputName(Inputs.ForceGzip)];
 }
