@@ -15,6 +15,18 @@ inputs:
     description: 'An optional boolean when enabled, allows windows runners to save caches that can be restored on other platforms'
     default: 'false'
     required: false
+  immutable:
+    description: 'S3 only: prevent replacing an existing object with conditional publication'
+    default: 'false'
+    required: false
+  fail-on-save-error:
+    description: 'Fail the action if saving the cache fails instead of warning'
+    default: 'false'
+    required: false
+  force-gzip:
+    description: 'S3 only: use gzip even when zstd is installed, for portable archives'
+    default: 'false'
+    required: false
 runs:
   using: 'node24'
   main: '../dist/save-only/index.js'
