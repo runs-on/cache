@@ -12,6 +12,7 @@ import { createReadStream } from "fs";
 
 import { downloadCacheHttpClientConcurrent } from "./downloadUtils";
 import { getS3Prefix } from "./prefix";
+import { getS3RequestHandlerOptions } from "./requestHandler";
 
 export interface ArtifactCacheEntry {
     cacheKey?: string;
@@ -47,7 +48,14 @@ const downloadQueueSize = Number(process.env.DOWNLOAD_QUEUE_SIZE || "8");
 const downloadPartSize =
     Number(process.env.DOWNLOAD_PART_SIZE || "16") * 1024 * 1024;
 
-const s3Client = new S3Client({ region, forcePathStyle, endpoint });
+const requestHandler = getS3RequestHandlerOptions();
+
+const s3Client = new S3Client({
+    region,
+    forcePathStyle,
+    endpoint,
+    ...(requestHandler ? { requestHandler } : {})
+});
 
 export async function getCacheEntry(
     keys,

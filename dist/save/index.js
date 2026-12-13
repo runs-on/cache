@@ -73317,6 +73317,7 @@ const s3_request_presigner_1 = __nccwpck_require__(18505);
 const fs_1 = __nccwpck_require__(79896);
 const downloadUtils_1 = __nccwpck_require__(118);
 const prefix_1 = __nccwpck_require__(33327);
+const requestHandler_1 = __nccwpck_require__(59824);
 // if executing from RunsOn, unset any existing AWS credential env variables so that we can use the IAM instance profile for credentials
 // see unsetCredentials() in https://github.com/aws-actions/configure-aws-credentials/blob/v4.0.2/src/helpers.ts#L44
 // Note: we preserve AWS_REGION and AWS_DEFAULT_REGION as they are needed for SDK initialization
@@ -73336,7 +73337,10 @@ const uploadQueueSize = Number(process.env.UPLOAD_QUEUE_SIZE || "4");
 const uploadPartSize = Number(process.env.UPLOAD_PART_SIZE || "32") * 1024 * 1024;
 const downloadQueueSize = Number(process.env.DOWNLOAD_QUEUE_SIZE || "8");
 const downloadPartSize = Number(process.env.DOWNLOAD_PART_SIZE || "16") * 1024 * 1024;
-const s3Client = new client_s3_1.S3Client({ region, forcePathStyle, endpoint });
+const requestHandler = (0, requestHandler_1.getS3RequestHandlerOptions)();
+const s3Client = new client_s3_1.S3Client(Object.assign({ region,
+    forcePathStyle,
+    endpoint }, (requestHandler ? { requestHandler } : {})));
 function getCacheEntry(keys_1, paths_1, _a) {
     return __awaiter(this, arguments, void 0, function* (keys, paths, { compressionMethod, enableCrossOsArchive }) {
         const cacheEntry = {};
@@ -74079,6 +74083,73 @@ function getS3Prefix(paths, { compressionMethod, enableCrossOsArchive }) {
 }
 function normalizeS3Prefix(prefix) {
     return prefix.trim().replace(/^\/+|\/+$/g, "");
+}
+
+
+/***/ }),
+
+/***/ 59824:
+/***/ (function(__unused_webpack_module, exports, __nccwpck_require__) {
+
+"use strict";
+
+var __createBinding = (this && this.__createBinding) || (Object.create ? (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    var desc = Object.getOwnPropertyDescriptor(m, k);
+    if (!desc || ("get" in desc ? !m.__esModule : desc.writable || desc.configurable)) {
+      desc = { enumerable: true, get: function() { return m[k]; } };
+    }
+    Object.defineProperty(o, k2, desc);
+}) : (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    o[k2] = m[k];
+}));
+var __setModuleDefault = (this && this.__setModuleDefault) || (Object.create ? (function(o, v) {
+    Object.defineProperty(o, "default", { enumerable: true, value: v });
+}) : function(o, v) {
+    o["default"] = v;
+});
+var __importStar = (this && this.__importStar) || (function () {
+    var ownKeys = function(o) {
+        ownKeys = Object.getOwnPropertyNames || function (o) {
+            var ar = [];
+            for (var k in o) if (Object.prototype.hasOwnProperty.call(o, k)) ar[ar.length] = k;
+            return ar;
+        };
+        return ownKeys(o);
+    };
+    return function (mod) {
+        if (mod && mod.__esModule) return mod;
+        var result = {};
+        if (mod != null) for (var k = ownKeys(mod), i = 0; i < k.length; i++) if (k[i] !== "default") __createBinding(result, mod, k[i]);
+        __setModuleDefault(result, mod);
+        return result;
+    };
+})();
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.socketTimeoutEnvVar = void 0;
+exports.getS3RequestHandlerOptions = getS3RequestHandlerOptions;
+const core = __importStar(__nccwpck_require__(37484));
+exports.socketTimeoutEnvVar = "RUNS_ON_S3_SOCKET_TIMEOUT_SECONDS";
+// The AWS SDK sets no timeout on its sockets by default, so a request whose
+// connection stays open but silent (for example a CompleteMultipartUpload
+// that never gets an answer) waits until the job's own timeout. With a socket
+// timeout, the request fails with a TimeoutError after that many seconds
+// without any traffic, and the SDK's default retry strategy tries it again.
+// Slow transfers that keep moving are not affected.
+function getS3RequestHandlerOptions(env = process.env) {
+    const value = env[exports.socketTimeoutEnvVar];
+    if (value === undefined || value.trim() === "") {
+        return undefined;
+    }
+    // 0 would mean "no timeout" to the SDK, so anything below a millisecond
+    // is rejected rather than silently turned off.
+    const socketTimeout = Math.round(Number(value) * 1000);
+    if (!Number.isFinite(socketTimeout) || socketTimeout <= 0) {
+        core.warning(`Ignoring ${exports.socketTimeoutEnvVar}="${value}": expected a positive number of seconds.`);
+        return undefined;
+    }
+    return { socketTimeout };
 }
 
 
